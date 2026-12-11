@@ -30,6 +30,28 @@ func TestSlogJsonHandler(t *testing.T) {
 	logger1.WithGroup("group").Info("hello from group slog 2", "number", 42)
 }
 
+func logSlogGenericSource[T any](logger *slog.Logger, value T) {
+	logger.Info("generic source", "value", value)
+}
+
+func TestSlogJSONHandlerGenericSource(t *testing.T) {
+	var buf bytes.Buffer
+	logger := slog.New(SlogNewJSONHandler(&buf, &slog.HandlerOptions{AddSource: true}))
+	logSlogGenericSource(logger, struct {
+		Count int `json:"count"`
+	}{Count: 42})
+
+	var record struct {
+		Source slog.Source `json:"source"`
+	}
+	if err := json.Unmarshal(buf.Bytes(), &record); err != nil {
+		t.Fatalf("invalid JSON: %v; log: %s", err, &buf)
+	}
+	if want := "log.logSlogGenericSource[...]"; record.Source.Function != want {
+		t.Errorf("source.function = %q, want %q", record.Source.Function, want)
+	}
+}
+
 func TestSlogJsonHandlerClosed(t *testing.T) {
 	logger := slog.New(SlogNewJSONHandler(os.Stderr, &slog.HandlerOptions{AddSource: false}))
 

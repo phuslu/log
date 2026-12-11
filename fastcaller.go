@@ -4,6 +4,7 @@
 package log
 
 import (
+	"strings"
 	"unsafe"
 )
 
@@ -135,6 +136,12 @@ func pcFileLineName(pc uintptr) (file string, line int, name string) {
 		sf = srcFunc{u.f.datap, t.nameOff, t.startLine, t.funcID}
 	}
 	name = srcFunc_name(sf)
+
+	if i := strings.IndexByte(name, '['); i >= 0 {
+		if j := strings.LastIndexByte(name, ']'); j > i {
+			name = name[:i] + "[...]" + name[j+1:]
+		}
+	}
 
 	return
 }
