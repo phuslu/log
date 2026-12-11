@@ -473,6 +473,37 @@ func TestLoggerCaller(t *testing.T) {
 	logger.Printf("hello from %s", "Printf")
 }
 
+func logGenericCaller[T any](logger *Logger, value T) {
+	logger.Info().Any("value", value).Msg("generic caller")
+}
+
+func TestLoggerGenericCaller(t *testing.T) {
+	for _, test := range []struct {
+		name   string
+		caller int
+		want   string
+	}{
+		{"short", 1, "log.logGenericCaller[...]"},
+		{"full", -1, "github.com/phuslu/log.logGenericCaller[...]"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			var buf bytes.Buffer
+			logger := Logger{Level: InfoLevel, Caller: test.caller, Writer: &IOWriter{Writer: &buf}}
+			logGenericCaller(&logger, struct {
+				Count int `json:"count"`
+			}{Count: 42})
+
+			var fields map[string]any
+			if err := json.Unmarshal(buf.Bytes(), &fields); err != nil {
+				t.Fatalf("invalid JSON: %v; log: %s", err, &buf)
+			}
+			if got := fields[CallerFuncKey]; got != test.want {
+				t.Errorf("callerfunc = %q, want %q", got, test.want)
+			}
+		})
+	}
+}
+
 func TestLoggerTimeField(t *testing.T) {
 	logger := Logger{}
 
