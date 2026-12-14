@@ -323,6 +323,55 @@ func TestFileWriterResume(t *testing.T) {
 			t.Fatalf("new file contents = %q, want %q", got, want)
 		}
 	})
+
+	t.Run("ignored when ProcessID is set", func(t *testing.T) {
+		dir := tempLogDir(t)
+		filename := filepath.Join(dir, "file-output.log")
+		name := "file-output.existing.log"
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte(existing), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(name, filename); err != nil {
+			t.Fatal(err)
+		}
+
+		calls := 0
+		w := &FileWriter{
+			Filename:   filename,
+			TimeFormat: "new",
+			ProcessID:  true,
+			Resume: func(string) bool {
+				calls++
+				return true
+			},
+		}
+		if _, err := w.Write([]byte("message\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		if calls != 0 {
+			t.Fatalf("resume calls = %d, want 0", calls)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(data), existing; got != want {
+			t.Fatalf("existing file contents = %q, want %q", got, want)
+		}
+		pidPath := filepath.Join(dir, fmt.Sprintf("file-output.new.%d.log", pid))
+		data, err = os.ReadFile(pidPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(data), "message\n"; got != want {
+			t.Fatalf("pid file contents = %q, want %q", got, want)
+		}
+	})
 }
 
 func waitLogSymlink(t *testing.T, filename, target string) {

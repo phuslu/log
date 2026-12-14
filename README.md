@@ -158,9 +158,9 @@ type FileWriter struct {
 	// Resume specifies an optional function that reports whether the file
 	// currently referenced by Filename should be opened for appending instead of
 	// creating a new timestamped file when no file is open. The argument is the
-	// symlink target's base name. FileWriter only calls Resume when the target is
-	// a regular file in the same directory and smaller than MaxSize. Resume must
-	// not call methods on FileWriter.
+	// symlink target's base name. FileWriter only calls Resume when ProcessID is
+	// false and the target is a regular file in the same directory and smaller
+	// than MaxSize. Resume must not call methods on FileWriter.
 	Resume func(filename string) bool
 }
 ```
