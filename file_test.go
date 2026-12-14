@@ -41,6 +41,305 @@ func TestFileWriter(t *testing.T) {
 	}
 }
 
+func TestFileWriterResume(t *testing.T) {
+	const existing = "existing\n"
+
+	t.Run("append to current file", func(t *testing.T) {
+		dir := tempLogDir(t)
+		filename := filepath.Join(dir, "file-output.log")
+		name := "file-output.existing.log"
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("before\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(name, filename); err != nil {
+			t.Fatal(err)
+		}
+
+		var resumed string
+		calls := 0
+		resume := func(filename string) bool {
+			resumed = filename
+			calls++
+			return true
+		}
+		w := &FileWriter{
+			Filename: filename,
+			Resume:   resume,
+		}
+		if _, err := w.Write([]byte("after\n")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte("again\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		w = &FileWriter{
+			Filename: filename,
+			Resume:   resume,
+		}
+		if _, err := w.Write([]byte("restarted\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		if resumed != name {
+			t.Fatalf("resume filename = %q, want %q", resumed, name)
+		}
+		if calls != 2 {
+			t.Fatalf("resume calls = %d, want 2", calls)
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(data), "before\nafter\nagain\nrestarted\n"; got != want {
+			t.Fatalf("file contents = %q, want %q", got, want)
+		}
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 2 {
+			t.Fatalf("directory contains %d entries, want 2", len(entries))
+		}
+	})
+
+	t.Run("fallback conditions", func(t *testing.T) {
+		write := func(t *testing.T, path, contents string) {
+			t.Helper()
+			if err := os.WriteFile(path, []byte(contents), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		tests := []struct {
+			name       string
+			target     string
+			setup      func(t *testing.T, root, dir string) int64
+			wantCalled int
+			wantTarget string
+		}{
+			{
+				name:   "callback rejects",
+				target: "file-output.rejected.log",
+				setup: func(t *testing.T, _, dir string) int64 {
+					write(t, filepath.Join(dir, "file-output.rejected.log"), existing)
+					return 0
+				},
+				wantCalled: 1,
+				wantTarget: existing,
+			},
+			{
+				name:   "target is full",
+				target: "file-output.full.log",
+				setup: func(t *testing.T, _, dir string) int64 {
+					write(t, filepath.Join(dir, "file-output.full.log"), existing)
+					return int64(len(existing))
+				},
+				wantTarget: existing,
+			},
+			{
+				name:   "target path escapes directory",
+				target: "../outside.log",
+				setup: func(t *testing.T, root, _ string) int64 {
+					write(t, filepath.Join(root, "outside.log"), "outside\n")
+					return 0
+				},
+				wantTarget: "outside\n",
+			},
+			{
+				name:   "target is directory",
+				target: "file-output.directory.log",
+				setup: func(t *testing.T, _, dir string) int64 {
+					if err := os.Mkdir(filepath.Join(dir, "file-output.directory.log"), 0755); err != nil {
+						t.Fatal(err)
+					}
+					return 0
+				},
+			},
+			{
+				name:   "target is missing",
+				target: "file-output.missing.log",
+				setup: func(t *testing.T, _, _ string) int64 {
+					return 0
+				},
+			},
+		}
+
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				root := tempLogDir(t)
+				dir := filepath.Join(root, "logs")
+				if err := os.MkdirAll(dir, 0755); err != nil {
+					t.Fatal(err)
+				}
+				filename := filepath.Join(dir, "file-output.log")
+				maxSize := tt.setup(t, root, dir)
+				if err := os.Symlink(tt.target, filename); err != nil {
+					t.Fatal(err)
+				}
+
+				calls := 0
+				w := &FileWriter{
+					Filename:   filename,
+					MaxSize:    maxSize,
+					TimeFormat: "new",
+					Resume: func(string) bool {
+						calls++
+						return false
+					},
+				}
+				if _, err := w.Write([]byte("message\n")); err != nil {
+					t.Fatal(err)
+				}
+				if err := w.Close(); err != nil {
+					t.Fatal(err)
+				}
+
+				if calls != tt.wantCalled {
+					t.Fatalf("resume calls = %d, want %d", calls, tt.wantCalled)
+				}
+				data, err := os.ReadFile(filepath.Join(dir, "file-output.new.log"))
+				if err != nil {
+					t.Fatal(err)
+				}
+				if got, want := string(data), "message\n"; got != want {
+					t.Fatalf("new file contents = %q, want %q", got, want)
+				}
+				if tt.wantTarget != "" {
+					data, err := os.ReadFile(filepath.Join(dir, tt.target))
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got, want := string(data), tt.wantTarget; got != want {
+						t.Fatalf("target contents = %q, want %q", got, want)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("resume then rotate by size", func(t *testing.T) {
+		dir := tempLogDir(t)
+		filename := filepath.Join(dir, "file-output.log")
+		name := "file-output.existing.log"
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("existing\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(name, filename); err != nil {
+			t.Fatal(err)
+		}
+
+		w := &FileWriter{
+			Filename:   filename,
+			MaxSize:    int64(len("existing\n")) + 4,
+			TimeFormat: "new",
+			Header: func(os.FileInfo) []byte {
+				return []byte("header\n")
+			},
+			Resume: func(string) bool { return true },
+		}
+		if _, err := w.Write([]byte("more\n")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.Write([]byte("next\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatalf("second Close failed: %v", err)
+		}
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(data), "existing\nmore\n"; got != want {
+			t.Fatalf("resumed file contents = %q, want %q", got, want)
+		}
+		data, err = os.ReadFile(filepath.Join(dir, "file-output.new.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(data), "header\nnext\n"; got != want {
+			t.Fatalf("rotated file contents = %q, want %q", got, want)
+		}
+		waitLogSymlink(t, filename, "file-output.new.log")
+	})
+
+	t.Run("target replacement is rejected", func(t *testing.T) {
+		dir := tempLogDir(t)
+		filename := filepath.Join(dir, "file-output.log")
+		name := "file-output.existing.log"
+		path := filepath.Join(dir, name)
+		if err := os.WriteFile(path, []byte("original\n"), 0644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(name, filename); err != nil {
+			t.Fatal(err)
+		}
+
+		w := &FileWriter{
+			Filename:   filename,
+			TimeFormat: "new",
+			Resume: func(string) bool {
+				if err := os.Remove(path); err != nil {
+					t.Error(err)
+					return false
+				}
+				if err := os.WriteFile(path, []byte("replacement\n"), 0644); err != nil {
+					t.Error(err)
+					return false
+				}
+				return true
+			},
+		}
+		if _, err := w.Write([]byte("message\n")); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(data), "replacement\n"; got != want {
+			t.Fatalf("replacement contents = %q, want %q", got, want)
+		}
+		data, err = os.ReadFile(filepath.Join(dir, "file-output.new.log"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, want := string(data), "message\n"; got != want {
+			t.Fatalf("new file contents = %q, want %q", got, want)
+		}
+	})
+}
+
+func waitLogSymlink(t *testing.T, filename, target string) {
+	t.Helper()
+	deadline := time.Now().Add(time.Second)
+	for {
+		got, err := os.Readlink(filename)
+		if err == nil && got == target {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("log symlink = %q, %v; want %q", got, err, target)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // TestFileWriterRemoveAfterClose removes the log directory right after Close,
 // like the cleanup of tempLogDir does. The rotation a write starts runs in the
 // background, so the removal has to retry while it refreshes the log symlink.
