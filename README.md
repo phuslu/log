@@ -154,10 +154,19 @@ type FileWriter struct {
 	// Cleaner specifies an optional cleanup function of log backups after rotation,
 	// if not set, the default behavior is to delete more than MaxBackups log files.
 	Cleaner func(filename string, maxBackups int, matches []os.FileInfo)
+
+	// Resume specifies an optional function that reports whether the file
+	// currently referenced by Filename should be opened for appending instead of
+	// creating a new timestamped file when no file is open. The argument is the
+	// symlink target's base name. FileWriter only calls Resume when the target is
+	// a regular file in the same directory and smaller than MaxSize. Resume must
+	// not call methods on FileWriter.
+	Resume func(filename string) bool
 }
 ```
 *Highlights*:
 - FileWriter uses a symlink to point to the current log file with a timestamp, instead of renaming for rotation. On Windows, this may require administrator privileges.
+- FileWriter calls `Resume` before creating a new timestamped file, allowing an application to continue the current file according to its own rotation period.
 - FileWriter `.Rotate()` method does not rotate logs based on broad TimeFormat values (e.g., daily or monthly) until the file reaches its `MaxSize`.
 - FileWriter combined with `AsyncWriter` can maximize performance and throughput on Linux, see [AsyncWriter](https://github.com/phuslu/log?tab=readme-ov-file#async-file-writer) section.
 

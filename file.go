@@ -75,6 +75,14 @@ type FileWriter struct {
 	// Cleaner specifies an optional cleanup function of log backups after rotation,
 	// if not set, the default behavior is to delete more than MaxBackups log files.
 	Cleaner func(filename string, maxBackups int, matches []os.FileInfo)
+
+	// Resume specifies an optional function that reports whether the file
+	// currently referenced by Filename should be opened for appending instead of
+	// creating a new timestamped file when no file is open. The argument is the
+	// symlink target's base name. FileWriter only calls Resume when the target is
+	// a regular file in the same directory and smaller than MaxSize. Resume must
+	// not call methods on FileWriter.
+	Resume func(filename string) bool
 }
 
 // WriteEntry implements Writer.  If a write would cause the log file to be larger
@@ -109,9 +117,11 @@ func (w *FileWriter) write(p []byte) (n int, err error) {
 				return
 			}
 		}
-		err = w.create()
-		if err != nil {
-			return
+		if !w.resume() {
+			err = w.create()
+			if err != nil {
+				return
+			}
 		}
 	}
 
@@ -126,6 +136,39 @@ func (w *FileWriter) write(p []byte) (n int, err error) {
 	}
 
 	return
+}
+
+func (w *FileWriter) resume() bool {
+	if w.Resume == nil {
+		return false
+	}
+
+	name, err := os.Readlink(w.Filename)
+	if err != nil || filepath.Base(name) != name {
+		return false
+	}
+
+	path := filepath.Join(filepath.Dir(w.Filename), name)
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || w.MaxSize > 0 && info.Size() >= w.MaxSize {
+		return false
+	}
+	if !w.Resume(name) {
+		return false
+	}
+
+	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
+	if err != nil {
+		return false
+	}
+	st, err := file.Stat()
+	if err != nil || !os.SameFile(info, st) || w.MaxSize > 0 && st.Size() >= w.MaxSize {
+		file.Close()
+		return false
+	}
+
+	w.file, w.size = file, st.Size()
+	return true
 }
 
 // Close implements io.Closer, and closes the current logfile.
