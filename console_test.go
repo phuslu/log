@@ -1,6 +1,7 @@
 package log
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -55,6 +56,27 @@ func TestIsTerminal(t *testing.T) {
 		t.Logf("isTerminal(%s, %s) return %+v", c.GOOS, c.GOARCH, isTerminal(file.Fd(), c.GOOS, c.GOARCH))
 	}
 
+}
+
+func TestConsoleWriterLevelAliases(t *testing.T) {
+	for _, tc := range []struct{ level, want string }{
+		{"warn", "WRN"},
+		{"warning", "WRN"},
+		{"WARNING", "WRN"},
+		{"Info", "INF"},
+		{"ERR", "ERR"},
+		{"unknown", "???"},
+	} {
+		var out bytes.Buffer
+		w := &ConsoleWriter{}
+		line := fmt.Sprintf(`{"time":"now","level":"%s","message":"hello"}`, tc.level)
+		if _, err := w.write(&out, []byte(line)); err != nil {
+			t.Fatal(err)
+		}
+		if want := "now " + tc.want + " > hello\n"; out.String() != want {
+			t.Errorf("level %q: got %q, want %q", tc.level, out.String(), want)
+		}
+	}
 }
 
 func TestConsoleWriter(t *testing.T) {

@@ -91,20 +91,20 @@ func (w *ConsoleWriter) format(out io.Writer, args *FormatterArgs) (n int, err e
 
 	// colorful level string
 	var color, three string
-	switch args.Level {
-	case "trace":
+	switch ParseLevel(args.Level) {
+	case TraceLevel:
 		color, three = Magenta, "TRC"
-	case "debug":
+	case DebugLevel:
 		color, three = Yellow, "DBG"
-	case "info":
+	case InfoLevel:
 		color, three = Green, "INF"
-	case "warn":
+	case WarnLevel:
 		color, three = Red, "WRN"
-	case "error":
+	case ErrorLevel:
 		color, three = Red, "ERR"
-	case "fatal":
+	case FatalLevel:
 		color, three = Red, "FTL"
-	case "panic":
+	case PanicLevel:
 		color, three = Red, "PNC"
 	default:
 		color, three = Gray, "???"
