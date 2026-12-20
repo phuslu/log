@@ -511,6 +511,46 @@ func TestLoggerTimeField(t *testing.T) {
 	logger.Printf("this is no level and _time field log")
 }
 
+func TestEntryUnixMilliseconds(t *testing.T) {
+	for _, tc := range []struct {
+		at          time.Time
+		ms, seconds string
+	}{
+		{time.UnixMilli(1700000000007), "1700000000007", "1700000000.007"},
+		{time.UnixMilli(42), "42", "0.042"},
+		{time.UnixMilli(1234), "1234", "1.234"},
+		{time.Unix(0, -1), "-1", "-0.001"},
+		{time.UnixMilli(-1200), "-1200", "-1.200"},
+		{time.Time{}, "-62135596800000", "-62135596800.000"},
+	} {
+		var buf bytes.Buffer
+		logger := Logger{Writer: IOWriter{&buf}}
+		times := []time.Time{tc.at, time.Unix(0, 0)}
+		logger.Info().
+			TimeFormat("ms", TimeFormatUnixMs, tc.at).
+			TimeFormat("seconds", TimeFormatUnixWithMs, tc.at).
+			TimesFormat("msList", TimeFormatUnixMs, times).
+			TimesFormat("secondsList", TimeFormatUnixWithMs, times).
+			Msg("sample")
+
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(buf.Bytes(), &fields); err != nil {
+			t.Errorf("%v: invalid JSON: %v", tc.at, err)
+			continue
+		}
+		for key, want := range map[string]string{
+			"ms":          tc.ms,
+			"seconds":     tc.seconds,
+			"msList":      "[" + tc.ms + ",0]",
+			"secondsList": "[" + tc.seconds + ",0.000]",
+		} {
+			if got := string(fields[key]); got != want {
+				t.Errorf("%v: %s = %s, want %s", tc.at, key, got, want)
+			}
+		}
+	}
+}
+
 func TestLoggerTimeFormat(t *testing.T) {
 	logger := Logger{}
 
