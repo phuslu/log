@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -293,5 +294,40 @@ func TestSlogHandlerEmptyGroups(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestSlogCustomLevels(t *testing.T) {
+	var buf bytes.Buffer
+	logger := Logger{Level: TraceLevel, Writer: IOWriter{&buf}}
+
+	cases := []struct {
+		level slog.Level
+		want  string
+	}{
+		{slog.LevelDebug - 4, `"level":"trace"`},
+		{slog.LevelDebug + 2, `"level":"debug"`},
+		{slog.LevelInfo + 2, `"level":"info"`},
+		{slog.LevelWarn + 2, `"level":"warn"`},
+		{slog.LevelError + 4, `"level":"error"`},
+	}
+	for _, c := range cases {
+		buf.Reset()
+		logger.Slog().Log(context.Background(), c.level, "hello")
+		if got := buf.String(); !strings.Contains(got, c.want) {
+			t.Errorf("level %v: got %q, want it to contain %s", c.level, got, c.want)
+		}
+	}
+
+	logger.Level = InfoLevel
+	handler := logger.Slog().Handler()
+	for level, want := range map[slog.Level]bool{
+		slog.LevelInfo - 1:  false,
+		slog.LevelInfo + 1:  true,
+		slog.LevelError + 4: true,
+	} {
+		if got := handler.Enabled(context.Background(), level); got != want {
+			t.Errorf("Enabled(%v) = %v, want %v", level, got, want)
+		}
 	}
 }

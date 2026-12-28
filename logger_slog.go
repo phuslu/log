@@ -125,18 +125,24 @@ func (h stdSlogHandler) WithGroup(name string) slog.Handler {
 	return &h
 }
 
-func (h *stdSlogHandler) Enabled(_ context.Context, level slog.Level) bool {
-	switch level {
-	case slog.LevelDebug:
-		return h.logger.Level <= DebugLevel
-	case slog.LevelInfo:
-		return h.logger.Level <= InfoLevel
-	case slog.LevelWarn:
-		return h.logger.Level <= WarnLevel
-	case slog.LevelError:
-		return h.logger.Level <= ErrorLevel
+// stdSlogLevel maps a slog level to the nearest Level at or below it, so that
+// custom levels such as slog.LevelError+4 are not lost.
+func stdSlogLevel(level slog.Level) Level {
+	switch {
+	case level >= slog.LevelError:
+		return ErrorLevel
+	case level >= slog.LevelWarn:
+		return WarnLevel
+	case level >= slog.LevelInfo:
+		return InfoLevel
+	case level >= slog.LevelDebug:
+		return DebugLevel
 	}
-	return false
+	return TraceLevel
+}
+
+func (h *stdSlogHandler) Enabled(_ context.Context, level slog.Level) bool {
+	return h.logger.Level <= stdSlogLevel(level)
 }
 
 func (h *stdSlogHandler) header(now time.Time) *Entry {
@@ -341,38 +347,23 @@ func (h *stdSlogHandler) Handle(_ context.Context, r slog.Record) error {
 	e := h.header(r.Time)
 
 	// level
-	switch r.Level {
-	case slog.LevelDebug:
-		e.Level = DebugLevel
-		e.buf = append(e.buf, ",\""...)
-		e.buf = append(e.buf, LevelKey...)
-		e.buf = append(e.buf, "\":\""...)
+	e.Level = stdSlogLevel(r.Level)
+	e.buf = append(e.buf, ",\""...)
+	e.buf = append(e.buf, LevelKey...)
+	e.buf = append(e.buf, "\":\""...)
+	switch e.Level {
+	case TraceLevel:
+		e.buf = append(e.buf, TraceLevelString...)
+	case DebugLevel:
 		e.buf = append(e.buf, DebugLevelString...)
-		e.buf = append(e.buf, '"')
-	case slog.LevelInfo:
-		e.Level = InfoLevel
-		e.buf = append(e.buf, ",\""...)
-		e.buf = append(e.buf, LevelKey...)
-		e.buf = append(e.buf, "\":\""...)
+	case InfoLevel:
 		e.buf = append(e.buf, InfoLevelString...)
-		e.buf = append(e.buf, '"')
-	case slog.LevelWarn:
-		e.Level = WarnLevel
-		e.buf = append(e.buf, ",\""...)
-		e.buf = append(e.buf, LevelKey...)
-		e.buf = append(e.buf, "\":\""...)
+	case WarnLevel:
 		e.buf = append(e.buf, WarnLevelString...)
-		e.buf = append(e.buf, '"')
-	case slog.LevelError:
-		e.Level = ErrorLevel
-		e.buf = append(e.buf, ",\""...)
-		e.buf = append(e.buf, LevelKey...)
-		e.buf = append(e.buf, "\":\""...)
+	case ErrorLevel:
 		e.buf = append(e.buf, ErrorLevelString...)
-		e.buf = append(e.buf, '"')
-	default:
-		e.Level = noLevel
 	}
+	e.buf = append(e.buf, '"')
 
 	if caller := h.logger.Caller; caller != 0 && r.PC != 0 {
 		e.caller(1, r.PC, caller < 0)
