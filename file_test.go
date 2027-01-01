@@ -744,19 +744,19 @@ func TestFileWriter_MaxSizeRotation_SingleVsMultiInstance(t *testing.T) {
 		{"_DayPrecision_MultiInstance", "2006-01-02", false, false, 1, true, false},
 		{"_DayPrecision_SingleInstance", "2006-01-02", false, false, 1, true, true},
 		{"_MsPrecision_MultiInstance", "2006-01-02T15-04-05.000", false, false, 4, false, false},
-		{"_MsPrecision_SingleInstance", "2006-01-02T15-04-05", false, false, 1, true, true},
+		{"_MsPrecision_SingleInstance", "2006-01-02T15-04-05.000", false, false, 4, true, true},
 		{"HostName_DayPrecision_MultiInstance", "2006-01-02", true, false, 1, true, false},
 		{"HostName_DayPrecision_SingleInstance", "2006-01-02", true, false, 1, true, true},
 		{"HostName_MsPrecision_MultiInstance", "2006-01-02T15-04-05.000", true, false, 4, false, false},
-		{"HostName_MsPrecision_SingleInstance", "2006-01-02T15-04-05", true, false, 1, true, true},
+		{"HostName_MsPrecision_SingleInstance", "2006-01-02T15-04-05.000", true, false, 4, true, true},
 		{"ProcessID_DayPrecision_MultiInstance", "2006-01-02", false, true, 1, true, false},
 		{"ProcessID_DayPrecision_SingleInstance", "2006-01-02", false, true, 1, true, true},
 		{"ProcessID_MsPrecision_MultiInstance", "2006-01-02T15-04-05.000", false, true, 4, false, false},
-		{"ProcessID_MsPrecision_SingleInstance", "2006-01-02T15-04-05", false, true, 1, true, true},
+		{"ProcessID_MsPrecision_SingleInstance", "2006-01-02T15-04-05.000", false, true, 4, true, true},
 		{"HostNameProcessID_DayPrecision_MultiInstance", "2006-01-02", true, true, 1, true, false},
 		{"HostNameProcessID_DayPrecision_SingleInstance", "2006-01-02", true, true, 1, true, true},
 		{"HostNameProcessID_MsPrecision_MultiInstance", "2006-01-02T15-04-05.000", true, true, 4, false, false},
-		{"HostNameProcessID_MsPrecision_SingleInstance", "2006-01-02T15-04-05", true, true, 1, true, true},
+		{"HostNameProcessID_MsPrecision_SingleInstance", "2006-01-02T15-04-05.000", true, true, 4, true, true},
 	}
 
 	for _, tc := range testCases {
@@ -790,6 +790,11 @@ func TestFileWriter_MaxSizeRotation_SingleVsMultiInstance(t *testing.T) {
 					_, err := w.Write(dataChunk)
 					if err != nil {
 						t.Fatalf("iteration %d: file write error: %+v", i, err)
+					}
+					// Each third write exceeds MaxSize. Give successive rotations
+					// distinct millisecond timestamps even on fast filesystems.
+					if tc.expectFiles > 1 {
+						time.Sleep(10 * time.Millisecond)
 					}
 				}
 				err := w.Close()
