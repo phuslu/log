@@ -300,19 +300,20 @@ func (h *slogJSONHandler) Handle(_ context.Context, r slog.Record) error {
 		return -1
 	}
 
-	// group attrs
+	// Omitting empty groups only changes the depth of this record.
+	groups := h.groups
 	if h.grouping {
 		if len(e.buf) > i {
 			e.buf[i] = '{'
 		} else if i = lastindex(e.buf); i > 0 {
 			e.buf = e.buf[:i-1]
-			h.groups--
+			groups--
 			for e.buf[len(e.buf)-1] == ':' {
 				if i = lastindex(e.buf); i <= 0 {
 					break
 				}
 				e.buf = e.buf[:i-1]
-				h.groups--
+				groups--
 			}
 		} else {
 			e.buf = append(e.buf, '{')
@@ -320,7 +321,7 @@ func (h *slogJSONHandler) Handle(_ context.Context, r slog.Record) error {
 	}
 
 	// brackets closing
-	switch h.groups {
+	switch groups {
 	case 0:
 		e.buf = append(e.buf, '}', '\n')
 	case 1:
@@ -332,7 +333,7 @@ func (h *slogJSONHandler) Handle(_ context.Context, r slog.Record) error {
 	case 4:
 		e.buf = append(e.buf, '}', '}', '}', '}', '}', '\n')
 	default:
-		for range h.groups + 1 {
+		for range groups + 1 {
 			e.buf = append(e.buf, '}')
 		}
 		e.buf = append(e.buf, '\n')
