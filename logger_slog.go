@@ -42,7 +42,7 @@ func stdSlogAttrEval(e *Entry, a slog.Attr) *Entry {
 		}
 		start := len(e.buf)
 		e.buf = append(e.buf, ',', '"')
-		e.buf = append(e.buf, a.Key...)
+		e.buf = appendLoggerString(e.buf, a.Key)
 		e.buf = append(e.buf, '"', ':')
 		i := len(e.buf)
 		for _, attr := range attrs {
@@ -118,7 +118,7 @@ func (h stdSlogHandler) WithGroup(name string) slog.Handler {
 		h.entry.buf = append(h.entry.buf, ',')
 	}
 	h.entry.buf = append(h.entry.buf, '"')
-	h.entry.buf = append(h.entry.buf, name...)
+	h.entry.buf = appendLoggerString(h.entry.buf, name)
 	h.entry.buf = append(h.entry.buf, '"', ':')
 	h.grouping = true
 	h.groups++
