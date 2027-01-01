@@ -279,7 +279,8 @@ func TestFileWriterResume(t *testing.T) {
 		filename := filepath.Join(dir, "file-output.log")
 		name := "file-output.existing.log"
 		path := filepath.Join(dir, name)
-		if err := os.WriteFile(path, []byte("original\n"), 0644); err != nil {
+		// Keep the original and replacement the same size so only identity distinguishes them.
+		if err := os.WriteFile(path, []byte("original_v1\n"), 0644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Symlink(name, filename); err != nil {

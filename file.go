@@ -153,6 +153,11 @@ func (w *FileWriter) resume() bool {
 	if err != nil || !info.Mode().IsRegular() || w.MaxSize > 0 && info.Size() >= w.MaxSize {
 		return false
 	}
+	// On Windows, SameFile loads the file ID lazily by path. Cache it before
+	// Resume can replace the target, or both IDs may refer to the new file.
+	if runtime.GOOS == "windows" && !os.SameFile(info, info) {
+		return false
+	}
 	if !w.Resume(name) {
 		return false
 	}
