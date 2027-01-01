@@ -409,6 +409,26 @@ func TestLoggerByte(t *testing.T) {
 	logger.Info().Byte("zerobyte", '\x00').Msg("")
 }
 
+func TestLoggerNetAddr(t *testing.T) {
+	// net.ParseIP returns IPv4 addresses as 16 bytes
+	for _, addr := range []net.Addr{
+		&net.TCPAddr{IP: net.IP{192, 0, 2, 1}, Port: 80},
+		&net.TCPAddr{IP: net.ParseIP("192.0.2.1"), Port: 80},
+		&net.TCPAddr{IP: net.ParseIP("2001:db8::1"), Port: 80},
+		&net.UDPAddr{IP: net.IP{192, 0, 2, 1}, Port: 53},
+		&net.UDPAddr{IP: net.ParseIP("192.0.2.1"), Port: 53},
+		&net.UDPAddr{IP: net.ParseIP("fe80::1"), Port: 53, Zone: "eth0"},
+	} {
+		var b bytes.Buffer
+		logger := Logger{Writer: IOWriter{&b}}
+		logger.Info().NetAddr("addr", addr).Msg("")
+
+		if want := `"addr":"` + addr.String() + `"`; !strings.Contains(b.String(), want) {
+			t.Errorf("NetAddr(%#v) output %q, want %s", addr, b.String(), want)
+		}
+	}
+}
+
 func TestLoggerSetLevel(t *testing.T) {
 	DefaultLogger.SetLevel(InfoLevel)
 	Warn().Msg("1. i am a warn log")
