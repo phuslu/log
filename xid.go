@@ -117,6 +117,9 @@ func (x *XID) UnmarshalJSON(b []byte) (err error) {
 		*x = nilXID
 		return
 	}
+	if len(b) < 2 || b[0] != '"' || b[len(b)-1] != '"' {
+		return ErrInvalidXID
+	}
 	*x, err = ParseXID(b2s(b[1 : len(b)-1]))
 	return
 }

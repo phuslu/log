@@ -147,3 +147,19 @@ func TestXIDMarshalText(t *testing.T) {
 		t.Error("MarshalText()/UnmarshalText mismatched")
 	}
 }
+
+func TestXIDUnmarshalJSONInvalid(t *testing.T) {
+	for _, data := range []string{
+		`1`,
+		`true`,
+		`{}`,
+		`[]`,
+		`"short"`,
+		`1000000000000000000001`,
+	} {
+		var x XID
+		if err := json.Unmarshal([]byte(data), &x); err == nil {
+			t.Errorf("json.Unmarshal(%s) should error, got XID %v", data, x)
+		}
+	}
+}
