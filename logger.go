@@ -2184,7 +2184,10 @@ func (e *Entry) Msg(msg string) {
 	if e == nil {
 		return
 	}
+	_ = e.writeMsg(msg)
+}
 
+func (e *Entry) writeMsg(msg string) error {
 	if msg != "" {
 		e.buf = append(e.buf, ",\""...)
 		e.buf = append(e.buf, MessageKey...)
@@ -2198,7 +2201,7 @@ func (e *Entry) Msg(msg string) {
 	} else {
 		e.buf = append(e.buf, '}', '\n')
 	}
-	_, _ = e.w.WriteEntry(e)
+	_, err := e.w.WriteEntry(e)
 	if (e.Level == FatalLevel) && notTest {
 		os.Exit(255)
 	}
@@ -2208,6 +2211,7 @@ func (e *Entry) Msg(msg string) {
 	if cap(e.buf) <= bbcap {
 		epool.Put(e)
 	}
+	return err
 }
 
 type bb struct {

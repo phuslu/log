@@ -286,20 +286,40 @@ func TestSlogHandlerEmptyGroups(t *testing.T) {
 		},
 	}
 
+	decode := func(t *testing.T, buf *bytes.Buffer) map[string]any {
+		t.Helper()
+		var m map[string]any
+		if err := json.Unmarshal(buf.Bytes(), &m); err != nil {
+			t.Fatalf("invalid json: %v, got %q", err, buf.Bytes())
+		}
+		return m
+	}
+
 	for _, h := range handlers {
 		t.Run(h.name, func(t *testing.T) {
 			for _, c := range cases {
 				t.Run(c.name, func(t *testing.T) {
 					var buf bytes.Buffer
 					c.log(h.new(&buf))
-
-					var m map[string]any
-					if err := json.Unmarshal(bytes.TrimSpace(buf.Bytes()), &m); err != nil {
-						t.Fatalf("invalid json: %v, got %q", err, buf.Bytes())
-					}
-					c.check(t, m)
+					c.check(t, decode(t, &buf))
 				})
 			}
+
+			t.Run("reuse after empty groups", func(t *testing.T) {
+				var buf bytes.Buffer
+				logger := h.new(&buf).WithGroup("outer").With("a", "cfg_val").WithGroup("g").WithGroup("h")
+
+				logger.Info("empty")
+				first := decode(t, &buf)
+				check("cfg_val", "outer", "a")(t, first)
+				absent("outer", "g")(t, first)
+
+				buf.Reset()
+				logger.Info("populated", "b", "local_val")
+				second := decode(t, &buf)
+				check("cfg_val", "outer", "a")(t, second)
+				check("local_val", "outer", "g", "h", "b")(t, second)
+			})
 		})
 	}
 }
