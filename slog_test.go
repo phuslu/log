@@ -209,6 +209,13 @@ func TestSlogHandlerEmptyGroups(t *testing.T) {
 		check func(*testing.T, map[string]any)
 	}{
 		{
+			name: "escaped group names",
+			log: func(l *slog.Logger) {
+				l.WithGroup(`service\api`).Info("test", slog.Group("request \"A\"\n", "id", 42))
+			},
+			check: check(float64(42), `service\api`, "request \"A\"\n", "id"),
+		},
+		{
 			name: "record empty group",
 			log: func(l *slog.Logger) {
 				l.LogAttrs(context.Background(), slog.LevelInfo, "test", slog.Group("g", slog.Attr{}))

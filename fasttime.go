@@ -1,4 +1,4 @@
-//go:build linux && (amd64 || arm64) && go1.25 && !go1.28
+//go:build linux && (amd64 || arm64) && go1.25 && !go1.29
 
 package log
 
@@ -8,7 +8,7 @@ import (
 )
 
 // The g/m offsets vdsoCallG0 hardcodes come from the runtime of Go 1.25 through
-// 1.27: m.curg and m.gsignal moved from 192/80 to 184/72 in Go 1.25. Every
+// 1.28: m.curg and m.gsignal moved from 192/80 to 184/72 in Go 1.25. Every
 // other toolchain, and every Go release outside that window, takes the
 // fasttime_zzz.go fallback instead, because a wrong offset can sit in an
 // integer field, and dereferencing it to check it would fault during package

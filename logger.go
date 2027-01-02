@@ -902,6 +902,18 @@ func (e *Entry) Time(key string, t time.Time) *Entry {
 	return e
 }
 
+func appendUnixWithMs(b []byte, ms int64) []byte {
+	// Keep the sign even when the whole seconds are zero.
+	magnitude := uint64(ms)
+	if ms < 0 {
+		b = append(b, '-')
+		magnitude = -magnitude
+	}
+	b = strconv.AppendUint(b, magnitude/1000, 10)
+	frac := magnitude % 1000
+	return append(b, '.', '0'+byte(frac/100), '0'+byte(frac/10%10), '0'+byte(frac%10))
+}
+
 // TimeFormat append append t formated as string using timefmt.
 func (e *Entry) TimeFormat(key string, timefmt string, t time.Time) *Entry {
 	if e == nil {
@@ -915,11 +927,9 @@ func (e *Entry) TimeFormat(key string, timefmt string, t time.Time) *Entry {
 	case TimeFormatUnix:
 		e.buf = strconv.AppendInt(e.buf, t.Unix(), 10)
 	case TimeFormatUnixMs:
-		e.buf = strconv.AppendInt(e.buf, t.UnixNano()/1000000, 10)
+		e.buf = strconv.AppendInt(e.buf, t.UnixMilli(), 10)
 	case TimeFormatUnixWithMs:
-		e.buf = strconv.AppendInt(e.buf, t.Unix(), 10)
-		e.buf = append(e.buf, '.')
-		e.buf = strconv.AppendInt(e.buf, t.UnixNano()/1000000%1000, 10)
+		e.buf = appendUnixWithMs(e.buf, t.UnixMilli())
 	default:
 		e.buf = append(e.buf, '"')
 		e.buf = t.AppendFormat(e.buf, timefmt)
@@ -967,11 +977,9 @@ func (e *Entry) TimesFormat(key string, timefmt string, a []time.Time) *Entry {
 		case TimeFormatUnix:
 			e.buf = strconv.AppendInt(e.buf, t.Unix(), 10)
 		case TimeFormatUnixMs:
-			e.buf = strconv.AppendInt(e.buf, t.UnixNano()/1000000, 10)
+			e.buf = strconv.AppendInt(e.buf, t.UnixMilli(), 10)
 		case TimeFormatUnixWithMs:
-			e.buf = strconv.AppendInt(e.buf, t.Unix(), 10)
-			e.buf = append(e.buf, '.')
-			e.buf = strconv.AppendInt(e.buf, t.UnixNano()/1000000%1000, 10)
+			e.buf = appendUnixWithMs(e.buf, t.UnixMilli())
 		default:
 			e.buf = append(e.buf, '"')
 			e.buf = t.AppendFormat(e.buf, timefmt)

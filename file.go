@@ -149,25 +149,30 @@ func (w *FileWriter) resume() bool {
 	}
 
 	path := filepath.Join(filepath.Dir(w.Filename), name)
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || w.MaxSize > 0 && info.Size() >= w.MaxSize {
-		return false
-	}
-	// On Windows, SameFile loads the file ID lazily by path. Cache it before
-	// Resume can replace the target, or both IDs may refer to the new file.
-	if runtime.GOOS == "windows" && !os.SameFile(info, info) {
-		return false
-	}
-	if !w.Resume(name) {
-		return false
-	}
-
+	// Keep the original file open across the callback so its inode cannot be
+	// reused if the callback removes and recreates the target. Without the open
+	// file, os.SameFile can mistake the replacement for the original.
 	file, err := os.OpenFile(path, os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return false
 	}
+	info, err := file.Stat()
+	if err != nil || !info.Mode().IsRegular() || w.MaxSize > 0 && info.Size() >= w.MaxSize {
+		file.Close()
+		return false
+	}
+	if !w.Resume(name) {
+		file.Close()
+		return false
+	}
+
+	current, err := os.Lstat(path)
+	if err != nil || !os.SameFile(info, current) {
+		file.Close()
+		return false
+	}
 	st, err := file.Stat()
-	if err != nil || !os.SameFile(info, st) || w.MaxSize > 0 && st.Size() >= w.MaxSize {
+	if err != nil || w.MaxSize > 0 && st.Size() >= w.MaxSize {
 		file.Close()
 		return false
 	}
