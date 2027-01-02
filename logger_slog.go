@@ -436,8 +436,7 @@ func (h *stdSlogHandler) Handle(_ context.Context, r slog.Record) error {
 		}
 	}
 
-	e.Msg("")
-	return nil
+	return e.writeMsg("")
 }
 
 // Slog wraps the Logger to provide *slog.Logger
@@ -461,7 +460,9 @@ func (w *stdLogWriter) Write(p []byte) (int, error) {
 		var pc uintptr
 		e.caller(caller1(caller+2, &pc, 1, 1), pc, full)
 	}
-	e.Msg(b2s(p))
+	if err := e.writeMsg(b2s(p)); err != nil {
+		return 0, err
+	}
 	return len(p), nil
 }
 

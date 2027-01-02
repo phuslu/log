@@ -2,6 +2,7 @@ package log
 
 import (
 	"bytes"
+	"context"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -999,6 +1000,41 @@ func TestStdLogLogger(t *testing.T) {
 	stdLog.Print("hello from stdLog Print")
 	stdLog.Println("hello from stdLog Println")
 	stdLog.Printf("hello from stdLog %s", "Printf")
+}
+
+func TestStdAdapterWriteErrors(t *testing.T) {
+	writeErr := errors.New("write failed")
+	logger := Logger{
+		Level: InfoLevel,
+		Writer: WriterFunc(func(e *Entry) (int, error) {
+			if writeErr != nil {
+				return 0, writeErr
+			}
+			return len(e.Value()), nil
+		}),
+	}
+	std := logger.Std("", 0)
+	handler := logger.Slog().WithGroup("group").With("key", "cfg_val").Handler()
+	record := slog.NewRecord(time.Now(), slog.LevelInfo, "local_val", 0)
+	p := []byte("local_val")
+
+	if err := std.Output(1, "local_val"); !errors.Is(err, writeErr) {
+		t.Errorf("Output returned %v, want %v", err, writeErr)
+	}
+	if n, err := std.Writer().Write(p); n != 0 || !errors.Is(err, writeErr) {
+		t.Errorf("Write returned (%d, %v), want (0, %v)", n, err, writeErr)
+	}
+	if err := handler.Handle(context.Background(), record); !errors.Is(err, writeErr) {
+		t.Errorf("Handle returned %v, want %v", err, writeErr)
+	}
+
+	writeErr = nil
+	if n, err := std.Writer().Write(p); n != len(p) || err != nil {
+		t.Errorf("Write returned (%d, %v), want (%d, nil)", n, err, len(p))
+	}
+	if err := handler.Handle(context.Background(), record); err != nil {
+		t.Errorf("Handle after recovery returned %v", err)
+	}
 }
 
 func TestStdSlogNormal(t *testing.T) {
